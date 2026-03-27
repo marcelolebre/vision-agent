@@ -1,0 +1,25 @@
+# Elixir
+/_build/
+/deps/
+*.beam
+*.ez
+
+# Generated
+/cover/
+/doc/
+/.fetch
+
+# Runtime
+erl_crash.dump
+*.swo
+*.swp
+*.swn
+.elixir_ls/
+
+# Screenshots and frames (large files)
+/tmp/
+priv/recordings/
+
+# Secrets
+.env
+*.secret
