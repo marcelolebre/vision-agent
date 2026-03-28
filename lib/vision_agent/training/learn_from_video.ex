@@ -23,8 +23,7 @@ defmodule VisionAgent.Training.LearnFromVideo do
     - :fps - frame extraction rate (default: 2)
     - :use_keyframes - use scene detection instead of fixed fps (default: false)
     - :keyframe_threshold - scene change sensitivity (default: 0.3)
-    - :model - vision model to use (default: "gpt-4o")
-    - :provider - :openai or :anthropic (default: :openai)
+    - :model - vision model to use (default: "claude-sonnet-4-20250514")
     - :name - workflow name (default: derived from task)
   """
   def learn(video_path, opts \\ []) do

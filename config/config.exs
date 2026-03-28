@@ -8,8 +8,7 @@ config :vision_agent, VisionAgentWeb.Endpoint,
   render_errors: [formats: [json: VisionAgentWeb.ErrorJSON]]
 
 config :vision_agent,
-  openai_model: "gpt-4o",
-  anthropic_model: "claude-sonnet-4-20250514",
+  model: "claude-sonnet-4-20250514",
   confidence_threshold: 0.7,
   step_delay_ms: 1500
 

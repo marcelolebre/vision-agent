@@ -1,8 +1,10 @@
 defmodule VisionAgent.Vision do
   @moduledoc """
-  Analyzes screenshots using vision AI models.
+  Analyzes screenshots using Claude Vision (Anthropic).
   Handles screen understanding, element detection, and action planning.
   """
+
+  @default_model "claude-sonnet-4-20250514"
 
   @doc """
   Analyze a screenshot and return structured understanding.
@@ -10,22 +12,16 @@ defmodule VisionAgent.Vision do
   Options:
     - :task - what the agent is trying to accomplish
     - :previous_state - what the screen looked like before
-    - :model - which model to use (default: "gpt-4o")
-    - :provider - :openai or :anthropic (default: :openai)
+    - :model - which model to use (default: claude-sonnet-4-20250514)
   """
   def analyze_screen(screenshot_path, opts \\ []) do
     task = Keyword.get(opts, :task, "Describe what you see on screen")
     previous_state = Keyword.get(opts, :previous_state)
-    provider = Keyword.get(opts, :provider, :openai)
 
     image_data = screenshot_path |> File.read!() |> Base.encode64()
-
     prompt = build_analysis_prompt(task, previous_state)
 
-    case provider do
-      :openai -> analyze_openai(image_data, prompt, opts)
-      :anthropic -> analyze_anthropic(image_data, prompt, opts)
-    end
+    call_anthropic(prompt, [image_data], opts)
   end
 
   @doc """
@@ -51,7 +47,7 @@ defmodule VisionAgent.Vision do
         "type": "click|type|shortcut|right_click|double_click",
         "coordinates": {"x": 0, "y": 0},
         "text": "typed text if applicable",
-        "keys": ["modifier", "key"] 
+        "keys": ["modifier", "key"]
       },
       "changes": ["list of what changed between screenshots"],
       "current_state": "summary of where we are now"
@@ -60,7 +56,7 @@ defmodule VisionAgent.Vision do
     Return ONLY valid JSON, no markdown.
     """
 
-    analyze_openai_multi([before_data, after_data], prompt, opts)
+    call_anthropic(prompt, [before_data, after_data], opts)
   end
 
   @doc """
@@ -90,112 +86,43 @@ defmodule VisionAgent.Vision do
     Important: coordinates must be precise pixel positions on screen.
     """
 
-    analyze_openai(image_data, prompt, opts)
+    call_anthropic(prompt, [image_data], opts)
   end
 
-  # --- OpenAI Implementation ---
+  # --- Anthropic API ---
 
-  defp analyze_openai(image_data, prompt, opts) do
-    model = Keyword.get(opts, :model, "gpt-4o")
+  defp call_anthropic(prompt, images_data, opts) do
+    model = Keyword.get(opts, :model, @default_model)
 
-    body = %{
-      model: model,
-      messages: [
-        %{
-          role: "user",
-          content: [
-            %{type: "text", text: prompt},
-            %{
-              type: "image_url",
-              image_url: %{url: "data:image/png;base64,#{image_data}", detail: "high"}
-            }
-          ]
-        }
-      ],
-      max_tokens: 4096,
-      temperature: 0.1
-    }
-
-    case Req.post("https://api.openai.com/v1/chat/completions",
-           json: body,
-           headers: [{"authorization", "Bearer #{api_key(:openai)}"}],
-           receive_timeout: 60_000
-         ) do
-      {:ok, %{status: 200, body: %{"choices" => [%{"message" => %{"content" => content}} | _]}}} ->
-        parse_json_response(content)
-
-      {:ok, %{status: status, body: body}} ->
-        {:error, "OpenAI API error #{status}: #{inspect(body)}"}
-
-      {:error, reason} ->
-        {:error, "Request failed: #{inspect(reason)}"}
-    end
-  end
-
-  defp analyze_openai_multi(images_data, prompt, opts) do
-    model = Keyword.get(opts, :model, "gpt-4o")
-
-    image_contents =
+    image_content =
       images_data
       |> Enum.with_index()
       |> Enum.flat_map(fn {data, i} ->
-        label = if i == 0, do: "BEFORE", else: "AFTER"
+        label =
+          case {length(images_data), i} do
+            {1, _} -> nil
+            {_, 0} -> "BEFORE"
+            {_, _} -> "AFTER"
+          end
 
-        [
-          %{type: "text", text: "#{label} screenshot:"},
-          %{
-            type: "image_url",
-            image_url: %{url: "data:image/png;base64,#{data}", detail: "high"}
-          }
-        ]
+        maybe_label = if label, do: [%{type: "text", text: "#{label} screenshot:"}], else: []
+
+        maybe_label ++
+          [
+            %{
+              type: "image",
+              source: %{type: "base64", media_type: "image/png", data: data}
+            }
+          ]
       end)
 
     body = %{
       model: model,
-      messages: [
-        %{
-          role: "user",
-          content: [%{type: "text", text: prompt} | image_contents]
-        }
-      ],
-      max_tokens: 4096,
-      temperature: 0.1
-    }
-
-    case Req.post("https://api.openai.com/v1/chat/completions",
-           json: body,
-           headers: [{"authorization", "Bearer #{api_key(:openai)}"}],
-           receive_timeout: 60_000
-         ) do
-      {:ok, %{status: 200, body: %{"choices" => [%{"message" => %{"content" => content}} | _]}}} ->
-        parse_json_response(content)
-
-      {:ok, %{status: status, body: body}} ->
-        {:error, "OpenAI API error #{status}: #{inspect(body)}"}
-
-      {:error, reason} ->
-        {:error, "Request failed: #{inspect(reason)}"}
-    end
-  end
-
-  # --- Anthropic Implementation ---
-
-  defp analyze_anthropic(image_data, prompt, opts) do
-    model = Keyword.get(opts, :model, "claude-sonnet-4-20250514")
-
-    body = %{
-      model: model,
       max_tokens: 4096,
       messages: [
         %{
           role: "user",
-          content: [
-            %{
-              type: "image",
-              source: %{type: "base64", media_type: "image/png", data: image_data}
-            },
-            %{type: "text", text: prompt}
-          ]
+          content: image_content ++ [%{type: "text", text: prompt}]
         }
       ]
     }
@@ -203,10 +130,10 @@ defmodule VisionAgent.Vision do
     case Req.post("https://api.anthropic.com/v1/messages",
            json: body,
            headers: [
-             {"x-api-key", api_key(:anthropic)},
+             {"x-api-key", api_key()},
              {"anthropic-version", "2023-06-01"}
            ],
-           receive_timeout: 60_000
+           receive_timeout: 120_000
          ) do
       {:ok, %{status: 200, body: %{"content" => [%{"text" => content} | _]}}} ->
         parse_json_response(content)
@@ -262,7 +189,6 @@ defmodule VisionAgent.Vision do
   end
 
   defp parse_json_response(content) do
-    # Strip markdown code fences if present
     cleaned =
       content
       |> String.trim()
@@ -276,12 +202,7 @@ defmodule VisionAgent.Vision do
     end
   end
 
-  defp api_key(:openai) do
-    System.get_env("OPENAI_API_KEY") ||
-      raise "OPENAI_API_KEY environment variable not set"
-  end
-
-  defp api_key(:anthropic) do
+  defp api_key do
     System.get_env("ANTHROPIC_API_KEY") ||
       raise "ANTHROPIC_API_KEY environment variable not set"
   end

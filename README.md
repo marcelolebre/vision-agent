@@ -31,7 +31,7 @@ Built for automating legacy software, payroll platforms, and any GUI-based appli
 
 - Elixir 1.17+
 - ffmpeg (for video frame extraction)
-- An OpenAI API key (for GPT-4o vision)
+- An Anthropic API key (for Claude Vision)
 - macOS (for local screen capture and input simulation)
 
 ### Setup
@@ -43,7 +43,7 @@ cd vision-agent
 mix deps.get
 
 # Set your API key
-export OPENAI_API_KEY=sk-...
+export ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 ### First Test: Learn from a Video

@@ -26,7 +26,7 @@ defmodule Mix.Tasks.Vision.Learn do
       name: Keyword.get(opts, :name, task),
       fps: Keyword.get(opts, :fps, 2),
       use_keyframes: Keyword.get(opts, :keyframes, false),
-      model: Keyword.get(opts, :model, "gpt-4o")
+      model: Keyword.get(opts, :model, "claude-sonnet-4-20250514")
     ])
   end
 end
